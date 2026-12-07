@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default capability for FlareGuard main window","local":true,"windows":["main"],"permissions":["core:default","autostart:default","dialog:default","opener:default","notification:default"]}}

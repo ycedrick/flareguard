@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#232836"/>
+      <stop offset="55%" stop-color="#141821"/>
+      <stop offset="100%" stop-color="#0B0E14"/>
+    </linearGradient>
+    <radialGradient id="amberGlow" cx="50%" cy="44%" r="52%">
+      <stop offset="0%" stop-color="#F97316" stop-opacity="0.38"/>
+      <stop offset="60%" stop-color="#EA580C" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#EA580C" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shieldGrad" x1="15%" y1="5%" x2="85%" y2="95%">
+      <stop offset="0%" stop-color="#FF9A3C"/>
+      <stop offset="50%" stop-color="#F38020"/>
+      <stop offset="100%" stop-color="#EA580C"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed dark obsidian background -->
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#bgGrad)"/>
+  <rect x="0" y="0" width="1024" height="1024" fill="url(#amberGlow)"/>
+
+  <!-- FlareGuard Shield Emblem (scaled nicely for full-bleed 1024x1024) -->
+  <path
+    d="M512 184 L768 284 C780 289 788 301 788 315 L788 518 C788 688 666 798 527 852 C517 856 507 856 497 852 C358 798 236 688 236 518 L236 315 C236 301 244 289 256 284 Z"
+    fill="url(#shieldGrad)"
+  />
+
+  <!-- Inner dark core cutout -->
+  <path
+    d="M512 268 L698 340 L698 512 C698 636 612 718 512 762 C412 718 326 636 326 512 L326 340 Z"
+    fill="#12161F"
+  />
+
+  <!-- Center Flare / Spark Bolt -->
+  <path
+    d="M542 364 L420 528 L502 528 L480 662 L604 492 L522 492 Z"
+    fill="url(#shieldGrad)"
+  />
+</svg>
