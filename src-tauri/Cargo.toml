@@ -1,6 +1,6 @@
 [package]
 name = "flareguard"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local-first desktop control plane for Cloudflare security posture and app health"
 authors = ["FlareGuard"]
 edition = "2021"
