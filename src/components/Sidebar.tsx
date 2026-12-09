@@ -1,5 +1,6 @@
 import {
   Activity,
+  ArrowUpRight,
   Bell,
   BookOpen,
   Boxes,
@@ -10,13 +11,16 @@ import {
   Moon,
   RefreshCw,
   Settings,
+  Sparkles,
   Sun,
 } from "lucide-react";
+import { api } from "../lib/tauri";
 import type {
   AccountRecord,
   DashboardSummary,
   NavTab,
   ThemeMode,
+  UpdateCheckResult,
 } from "../types/flareguard";
 import { BentoSelect } from "./BentoSelect";
 
@@ -32,6 +36,8 @@ interface SidebarProps {
   theme: ThemeMode;
   onCycleTheme: () => void;
   onOpenCommandPalette: () => void;
+  aiGatewayCount?: number;
+  updateInfo?: UpdateCheckResult | null;
 }
 
 export function Sidebar({
@@ -46,6 +52,8 @@ export function Sidebar({
   theme,
   onCycleTheme,
   onOpenCommandPalette,
+  aiGatewayCount,
+  updateInfo,
 }: SidebarProps) {
   const urgentCount = (summary?.critical ?? 0) + (summary?.high ?? 0);
 
@@ -58,6 +66,7 @@ export function Sidebar({
     { id: "inbox", label: "Action Inbox", icon: Bell, badge: urgentCount },
     { id: "apps", label: "Apps", icon: Boxes, badge: summary?.total_apps },
     { id: "topology", label: "Topology", icon: GitFork },
+    { id: "ai", label: "AI Gateway", icon: Sparkles, badge: aiGatewayCount },
     { id: "usage", label: "Cost & Activity", icon: Activity },
     { id: "accounts", label: "Accounts", icon: KeyRound },
     { id: "rules", label: "Rule Catalog", icon: BookOpen },
@@ -205,6 +214,20 @@ export function Sidebar({
 
       {/* Footer Actions */}
       <div className="space-y-2.5 pt-4">
+        {updateInfo?.update_available && (
+          <button
+            onClick={() => void api.openExternalUrl(updateInfo.release_url)}
+            style={{
+              backgroundColor: "var(--accent-soft)",
+              color: "var(--accent)",
+            }}
+            className="w-full px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer hover:brightness-110 transition-all"
+          >
+            <span>Update available: v{updateInfo.latest_version}</span>
+            <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+          </button>
+        )}
+
         <div className="flex items-center gap-2">
           <button
             onClick={onTriggerScan}

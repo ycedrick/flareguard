@@ -19,11 +19,13 @@ import {
 } from "lucide-react";
 import { api } from "../lib/tauri";
 import type { D1QueryResult } from "../types/flareguard";
+import { KvStudio } from "./KvStudio";
 import { R2MediaStudio, type R2ViewMode } from "./R2MediaStudio";
 
 export type DataExplorerTarget =
   | { kind: "d1"; accountId: string; name: string }
   | { kind: "r2"; accountId: string; name: string }
+  | { kind: "kv"; accountId: string; name: string }
   | null;
 
 interface DataExplorerDrawerProps {
@@ -79,12 +81,13 @@ export function DataExplorerDrawer({
   const [sql, setSql] = useState(SCHEMA_SQL);
   const [sqlResult, setSqlResult] = useState<D1QueryResult | null>(null);
 
-  // R2 Media Studio header state
+  // R2 Media Studio & KV Studio header state
   const [r2ViewMode, setR2ViewMode] = useState<R2ViewMode>("grid");
   const [r2Stats, setR2Stats] = useState<{ count: number; totalBytes: number }>({
     count: 0,
     totalBytes: 0,
   });
+  const [kvKeyCount, setKvKeyCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
@@ -293,15 +296,24 @@ export function DataExplorerDrawer({
                 backgroundColor:
                   target.kind === "d1"
                     ? "rgba(56,189,248,0.14)"
-                    : "rgba(251,191,36,0.14)",
-                color: target.kind === "d1" ? "#38BDF8" : "#F59E0B",
+                    : target.kind === "r2"
+                    ? "rgba(251,191,36,0.14)"
+                    : "var(--accent-soft)",
+                color:
+                  target.kind === "d1"
+                    ? "#38BDF8"
+                    : target.kind === "r2"
+                    ? "#F59E0B"
+                    : "var(--accent)",
               }}
               className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0"
             >
               {target.kind === "d1" ? (
                 <Database className="w-5 h-5" />
-              ) : (
+              ) : target.kind === "r2" ? (
                 <HardDrive className="w-5 h-5" />
+              ) : (
+                <KeyRound className="w-5 h-5" />
               )}
             </div>
             <div className="min-w-0">
@@ -319,7 +331,9 @@ export function DataExplorerDrawer({
                   <Lock className="w-2.5 h-2.5" />
                   {target.kind === "d1"
                     ? "Read-Only DB Studio"
-                    : "Read-Only Media Studio"}
+                    : target.kind === "r2"
+                    ? "Read-Only Media Studio"
+                    : "Read-Only KV Studio"}
                 </span>
               </div>
               <div
@@ -328,9 +342,11 @@ export function DataExplorerDrawer({
               >
                 {target.kind === "d1"
                   ? `${tables.length} table(s) discovered • Safe read-only browser & SQL runner`
-                  : `${r2Stats.count} object(s) • ${formatBytes(
+                  : target.kind === "r2"
+                  ? `${r2Stats.count} object(s) • ${formatBytes(
                       r2Stats.totalBytes
-                    )} total storage • Live image & text previews`}
+                    )} total storage • Live image & text previews`
+                  : `${kvKeyCount} key(s) loaded • Prefix search, TTL badges & JSON value inspector`}
               </div>
             </div>
           </div>
@@ -370,7 +386,7 @@ export function DataExplorerDrawer({
                   );
                 })}
               </div>
-            ) : (
+            ) : target.kind === "r2" ? (
               <div
                 style={{ backgroundColor: "var(--surface-elevated)" }}
                 className="p-1 rounded-2xl flex items-center gap-1"
@@ -403,7 +419,7 @@ export function DataExplorerDrawer({
                   );
                 })}
               </div>
-            )}
+            ) : null}
 
             <button
               onClick={onClose}
@@ -881,12 +897,18 @@ export function DataExplorerDrawer({
               )}
             </div>
           </div>
-        ) : (
+        ) : target.kind === "r2" ? (
           <R2MediaStudio
             accountId={target.accountId}
             bucketName={target.name}
             viewMode={r2ViewMode}
             onStatsChange={setR2Stats}
+          />
+        ) : (
+          <KvStudio
+            accountId={target.accountId}
+            namespaceName={target.name}
+            onStatsChange={setKvKeyCount}
           />
         )}
       </div>

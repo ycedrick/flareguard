@@ -15,6 +15,7 @@ pub mod reports;
 pub mod rules;
 pub mod scanner;
 pub mod tail;
+pub mod updater;
 pub mod uptime;
 pub mod webhooks;
 pub mod wrangler;
@@ -148,6 +149,11 @@ pub fn run() {
             commands::list_endpoint_checks,
             commands::list_dns_snapshots,
             commands::export_dns_bind,
+            commands::list_ai_gateways,
+            commands::list_ai_gateway_logs,
+            commands::list_kv_keys,
+            commands::get_kv_value,
+            commands::check_for_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running FlareGuard");

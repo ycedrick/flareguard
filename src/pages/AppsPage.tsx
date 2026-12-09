@@ -798,6 +798,25 @@ export function AppsPage({
                                       </div>
                                     </div>
                                   </div>
+
+                                  <button
+                                    onClick={() =>
+                                      onOpenExplorer({
+                                        kind: "kv",
+                                        accountId: app.account_id,
+                                        name: kv,
+                                      })
+                                    }
+                                    style={{
+                                      backgroundColor: "var(--accent-soft)",
+                                      color: "var(--accent)",
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer hover:brightness-110 transition-all shrink-0"
+                                    title="Browse KV namespace keys & values"
+                                  >
+                                    <Search className="w-3.5 h-3.5" />
+                                    Browse
+                                  </button>
                                 </div>
                               ))}
                           </div>

@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import {
   BellRing,
   Check,
+  ExternalLink,
   Monitor,
   Moon,
   Palette,
   Plus,
+  RefreshCw,
   Send,
   SlidersHorizontal,
   Sun,
@@ -21,6 +23,7 @@ import type {
   FontFamily,
   ThemeMode,
   UiScale,
+  UpdateCheckResult,
   WebhookKind,
   WebhookProfile,
 } from "../types/flareguard";
@@ -28,6 +31,8 @@ import type {
 interface SettingsPageProps {
   settings: AppSettings;
   webhooks: WebhookProfile[];
+  updateInfo: UpdateCheckResult | null;
+  onUpdateInfo: (info: UpdateCheckResult) => void;
   onChangeSettings: (next: AppSettings) => Promise<void>;
   onClearCache: () => Promise<void>;
   onRefresh: () => void;
@@ -77,6 +82,8 @@ const FONTS: { id: FontFamily; label: string; sample: string; family: string }[]
 export function SettingsPage({
   settings,
   webhooks,
+  updateInfo,
+  onUpdateInfo,
   onChangeSettings,
   onClearCache,
   onRefresh,
@@ -88,6 +95,8 @@ export function SettingsPage({
   const [hookSev, setHookSev] = useState<"critical" | "high">("high");
   const [hookMsg, setHookMsg] = useState<string | null>(null);
   const [autostart, setAutostart] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState<string | null>(null);
 
   useEffect(() => {
     void api.getAutostartEnabled().then(setAutostart);
@@ -476,6 +485,60 @@ export function SettingsPage({
             >
               {autostart ? "Enabled" : "Disabled"}
             </button>
+          </div>
+
+          <div className="bento-subtile p-4 flex items-center justify-between gap-4">
+            <div className="min-w-0">
+              <div className="text-sm font-semibold">App Updates</div>
+              <div
+                style={{ color: "var(--text-muted)" }}
+                className="text-xs truncate"
+              >
+                {updateError
+                  ? updateError
+                  : updateInfo?.update_available
+                  ? `v${updateInfo.latest_version} available (current: v${updateInfo.current_version})`
+                  : updateInfo
+                  ? `Up to date (v${updateInfo.current_version})`
+                  : "Check GitHub Releases for newer versions"}
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {updateInfo?.update_available && (
+                <button
+                  onClick={() =>
+                    void api.openExternalUrl(updateInfo.release_url)
+                  }
+                  className="px-3 py-2 rounded-xl text-xs font-semibold bento-btn-primary flex items-center gap-1.5 cursor-pointer"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" />
+                  Download
+                </button>
+              )}
+              <button
+                onClick={async () => {
+                  setCheckingUpdate(true);
+                  setUpdateError(null);
+                  try {
+                    const info = await api.checkForUpdate();
+                    onUpdateInfo(info);
+                  } catch (e) {
+                    setUpdateError(String(e));
+                  } finally {
+                    setCheckingUpdate(false);
+                  }
+                }}
+                disabled={checkingUpdate}
+                className="px-3 py-2 rounded-xl text-xs font-semibold bento-btn-tonal flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${
+                    checkingUpdate ? "animate-spin" : ""
+                  }`}
+                />
+                {checkingUpdate ? "Checking…" : "Check"}
+              </button>
+            </div>
           </div>
         </div>
 

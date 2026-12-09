@@ -1,10 +1,11 @@
 use chrono::{Duration, Utc};
 
 use super::types::{
-    AccessAppInfo, AccountInfo, AccountPlanInfo, AccountSnapshot, AccountUsage24h, AuditLogEntry,
-    CronTriggerInfo, D1Info, D1Metrics, D1UsageDetail, DailyUsagePoint, DnsRecordInfo,
-    KvNamespaceInfo, PagesProjectInfo, QueueInfo, R2Info, R2UsageDetail, WorkerBinding, WorkerInfo,
-    WorkerMetrics, WorkerUsageDetail, ZoneInfo, ZonePlanSummary,
+    AccessAppInfo, AccountInfo, AccountPlanInfo, AccountSnapshot, AccountUsage24h, AiGatewayInfo,
+    AiGatewayProviderStat, AuditLogEntry, CronTriggerInfo, D1Info, D1Metrics, D1UsageDetail,
+    DailyUsagePoint, DnsRecordInfo, KvNamespaceInfo, PagesProjectInfo, QueueInfo, R2Info,
+    R2UsageDetail, SslCertPackInfo, WorkerBinding, WorkerInfo, WorkerMetrics, WorkerUsageDetail,
+    ZoneInfo, ZonePlanSummary,
 };
 
 fn build_7d_trend(base_reqs: u64, base_d1: u64, spike_day: usize) -> Vec<DailyUsagePoint> {
@@ -240,6 +241,54 @@ pub fn demo_snapshots() -> Vec<AccountSnapshot> {
                     dns_records: vec![],
                 },
             ],
+            ai_gateways: vec![AiGatewayInfo {
+                id: "workout-coach-gw".to_string(),
+                account_id: "acc_demo_personal_01".to_string(),
+                account_name: "Personal Projects".to_string(),
+                name: "workout-coach-gw".to_string(),
+                authentication: false, // Triggers CF-AI-001
+                cache_invalidate_on_update: false,
+                cache_ttl: 0, // Triggers CF-AI-003
+                collect_logs: true,
+                rate_limiting_interval: None,
+                rate_limiting_limit: None, // Triggers CF-AI-002
+                rate_limiting_technique: None,
+                requests_24h: 14_820,
+                cached_requests_24h: 0,
+                errors_24h: 920,
+                tokens_24h: 6_420_000,
+                estimated_cost_usd: 18.42,
+                estimated_savings_usd: 0.0,
+                avg_latency_ms: 842.5,
+                top_providers: vec![
+                    AiGatewayProviderStat {
+                        provider: "openai".into(),
+                        requests: 8_410,
+                        cost_usd: 11.80,
+                    },
+                    AiGatewayProviderStat {
+                        provider: "google-ai-studio".into(),
+                        requests: 4_290,
+                        cost_usd: 4.12,
+                    },
+                    AiGatewayProviderStat {
+                        provider: "workers-ai".into(),
+                        requests: 2_120,
+                        cost_usd: 2.50,
+                    },
+                ],
+            }],
+            ssl_certs: vec![SslCertPackInfo {
+                id: "cert_demo_wt_01".to_string(),
+                zone_id: "zone_wt_001".to_string(),
+                zone_name: "workouttracker.dev".to_string(),
+                status: "active".to_string(),
+                hosts: vec![
+                    "workouttracker.dev".into(),
+                    "*.workouttracker.dev".into(),
+                ],
+                expires_on: Some((Utc::now() + Duration::days(9)).to_rfc3339()), // Triggers CF-SEC-015
+            }],
             audit_logs: vec![
                 AuditLogEntry {
                     id: "aud_demo_01".to_string(),
@@ -436,6 +485,51 @@ pub fn demo_snapshots() -> Vec<AccountSnapshot> {
                 has_rate_limit_rule: true,
                 has_waf_rule: true,
                 dns_records: vec![],
+            }],
+            ai_gateways: vec![AiGatewayInfo {
+                id: "acme-support-gw".to_string(),
+                account_id: "acc_demo_acme_02".to_string(),
+                account_name: "Acme Client Production".to_string(),
+                name: "acme-support-gw".to_string(),
+                authentication: true,
+                cache_invalidate_on_update: true,
+                cache_ttl: 3600,
+                collect_logs: true,
+                rate_limiting_interval: Some(60),
+                rate_limiting_limit: Some(120),
+                rate_limiting_technique: Some("sliding".into()),
+                requests_24h: 32_400,
+                cached_requests_24h: 13_932,
+                errors_24h: 48,
+                tokens_24h: 12_100_000,
+                estimated_cost_usd: 24.15,
+                estimated_savings_usd: 18.20,
+                avg_latency_ms: 412.0,
+                top_providers: vec![
+                    AiGatewayProviderStat {
+                        provider: "anthropic".into(),
+                        requests: 19_200,
+                        cost_usd: 17.65,
+                    },
+                    AiGatewayProviderStat {
+                        provider: "openai".into(),
+                        requests: 9_800,
+                        cost_usd: 5.90,
+                    },
+                    AiGatewayProviderStat {
+                        provider: "workers-ai".into(),
+                        requests: 3_400,
+                        cost_usd: 0.60,
+                    },
+                ],
+            }],
+            ssl_certs: vec![SslCertPackInfo {
+                id: "cert_demo_acme_01".to_string(),
+                zone_id: "zone_acme_003".to_string(),
+                zone_name: "acme-store.io".to_string(),
+                status: "active".to_string(),
+                hosts: vec!["acme-store.io".into(), "*.acme-store.io".into()],
+                expires_on: Some((Utc::now() + Duration::days(74)).to_rfc3339()),
             }],
             audit_logs: vec![AuditLogEntry {
                 id: "aud_acme_01".to_string(),

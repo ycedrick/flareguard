@@ -1281,6 +1281,53 @@ impl Database {
             (name, recs)
         }))
     }
+
+    pub fn save_ai_gateways(
+        &self,
+        gateways: &[crate::cloudflare::types::AiGatewayInfo],
+    ) -> rusqlite::Result<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM ai_gateways", [])?;
+        let now = Utc::now().to_rfc3339();
+        for gw in gateways {
+            let payload_json = serde_json::to_string(gw).unwrap_or_else(|_| "{}".into());
+            tx.execute(
+                r#"
+                INSERT INTO ai_gateways (id, account_id, payload_json, updated_at)
+                VALUES (?1, ?2, ?3, ?4)
+                "#,
+                params![gw.id, gw.account_id, payload_json, now],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn list_ai_gateways(
+        &self,
+        account_id: Option<&str>,
+    ) -> rusqlite::Result<Vec<crate::cloudflare::types::AiGatewayInfo>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            r#"
+            SELECT payload_json
+            FROM ai_gateways
+            WHERE (?1 IS NULL OR account_id = ?1)
+            ORDER BY id ASC
+            "#,
+        )?;
+        let rows = stmt.query_map([account_id], |r| r.get::<_, String>(0))?;
+        let mut out = Vec::new();
+        for row in rows {
+            if let Ok(json) = row {
+                if let Ok(gw) = serde_json::from_str(&json) {
+                    out.push(gw);
+                }
+            }
+        }
+        Ok(out)
+    }
 }
 
 #[cfg(test)]

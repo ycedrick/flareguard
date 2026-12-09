@@ -184,6 +184,14 @@ CREATE TABLE IF NOT EXISTS dns_snapshots (
     records_json TEXT NOT NULL,
     captured_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS ai_gateways (
+    id TEXT NOT NULL,
+    account_id TEXT NOT NULL,
+    payload_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (id, account_id)
+);
 "#;
 
 pub fn run_migrations(conn: &Connection) -> rusqlite::Result<()> {
@@ -221,7 +229,7 @@ pub fn run_migrations(conn: &Connection) -> rusqlite::Result<()> {
     ensure_column("audit_events", "new_value", "TEXT")?;
 
     let now = chrono::Utc::now().to_rfc3339();
-    for v in 1..=6 {
+    for v in 1..=7 {
         conn.execute(
             "INSERT OR IGNORE INTO schema_migrations (version, applied_at) VALUES (?1, ?2)",
             rusqlite::params![v, &now],

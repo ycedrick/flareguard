@@ -4,6 +4,7 @@ use tauri::{AppHandle, State};
 use uuid::Uuid;
 
 use crate::cloudflare::client::CloudflareClient;
+use crate::cloudflare::types::{AiGatewayInfo, AiGatewayLogEntry};
 use crate::cost::AccountCostForecast;
 use crate::db::{
     AccountRecord, AppRecord, AppSettings, AuditEventRecord, DashboardSummary, Database,
@@ -11,7 +12,9 @@ use crate::db::{
 };
 use crate::deployments::{self, WorkerDeploymentRecord};
 use crate::dns_backup::{self, DnsSnapshotSummary};
-use crate::explorer::{self, D1QueryResult, R2ObjectEntry, R2ObjectPreview};
+use crate::explorer::{
+    self, D1QueryResult, KvKeyEntry, KvValueResult, R2ObjectEntry, R2ObjectPreview,
+};
 use crate::keychain;
 use crate::policy::PolicyConfig;
 use crate::posture::PostureSnapshot;
@@ -20,6 +23,7 @@ use crate::reports;
 use crate::rules::{rule_catalog, RuleDefinition};
 use crate::scanner::{self, ScanCompletedPayload};
 use crate::tail::TailManager;
+use crate::updater::{self, UpdateCheckResult};
 use crate::uptime::EndpointCheckRecord;
 use crate::webhooks::{self, WebhookProfile};
 use crate::wrangler::{self, LocalWorkspaceRecord};
@@ -634,4 +638,49 @@ pub fn export_dns_bind(
             .map_err(|e| format!("Failed to write BIND file: {e}"))?;
     }
     Ok(bind)
+}
+
+#[tauri::command]
+pub fn list_ai_gateways(
+    state: State<'_, AppState>,
+    account_id: Option<String>,
+) -> Result<Vec<AiGatewayInfo>, String> {
+    state
+        .db
+        .list_ai_gateways(account_id.as_deref())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn list_ai_gateway_logs(
+    state: State<'_, AppState>,
+    account_id: String,
+    gateway_id: String,
+) -> Result<Vec<AiGatewayLogEntry>, String> {
+    explorer::list_ai_gateway_logs(&state.db, &account_id, &gateway_id).await
+}
+
+#[tauri::command]
+pub async fn list_kv_keys(
+    state: State<'_, AppState>,
+    account_id: String,
+    namespace_name: String,
+    prefix: Option<String>,
+) -> Result<Vec<KvKeyEntry>, String> {
+    explorer::list_kv_keys(&state.db, &account_id, &namespace_name, prefix.as_deref()).await
+}
+
+#[tauri::command]
+pub async fn get_kv_value(
+    state: State<'_, AppState>,
+    account_id: String,
+    namespace_name: String,
+    key: String,
+) -> Result<KvValueResult, String> {
+    explorer::get_kv_value(&state.db, &account_id, &namespace_name, &key).await
+}
+
+#[tauri::command]
+pub async fn check_for_update() -> Result<UpdateCheckResult, String> {
+    updater::check_for_update().await
 }

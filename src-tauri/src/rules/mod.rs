@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod ops;
 pub mod security;
 
@@ -95,6 +96,7 @@ pub fn evaluate_account(
     let mut findings = Vec::new();
     findings.extend(security::evaluate_security_rules(snapshot, resource_map, policy));
     findings.extend(ops::evaluate_ops_rules(snapshot, resource_map, policy));
+    findings.extend(ai::evaluate_ai_rules(snapshot, policy));
     findings.sort_by(|a, b| {
         b.severity
             .rank()
@@ -289,6 +291,38 @@ pub fn rule_catalog() -> Vec<RuleDefinition> {
             resource_type: "endpoint".into(),
             title: "Custom domain endpoint unreachable or returning 5xx".into(),
             description: "Local HTTP edge probe detected a 5xx response or connection failure on a discovered custom domain.".into(),
+        },
+        RuleDefinition {
+            id: "CF-SEC-015".into(),
+            severity: Severity::Critical,
+            category: "security".into(),
+            resource_type: "zone".into(),
+            title: "SSL/TLS certificate expired, failed, or expiring soon".into(),
+            description: "Monitors Zone Edge Certificate packs for pending validation, failures, or expiration within 14 days.".into(),
+        },
+        RuleDefinition {
+            id: "CF-AI-001".into(),
+            severity: Severity::Critical,
+            category: "security".into(),
+            resource_type: "ai_gateway".into(),
+            title: "AI Gateway authentication is disabled".into(),
+            description: "Flags Cloudflare AI Gateways that do not require cf-aig-authorization, preventing unauthorized callers from using your gateway.".into(),
+        },
+        RuleDefinition {
+            id: "CF-AI-002".into(),
+            severity: Severity::High,
+            category: "security".into(),
+            resource_type: "ai_gateway".into(),
+            title: "AI Gateway has no rate limiting configured".into(),
+            description: "Flags AI Gateways without a request rate limit to guard against runaway LLM token bills.".into(),
+        },
+        RuleDefinition {
+            id: "CF-AI-003".into(),
+            severity: Severity::Medium,
+            category: "runtime".into(),
+            resource_type: "ai_gateway".into(),
+            title: "AI Gateway caching disabled or elevated error rate".into(),
+            description: "Alerts when an active AI Gateway has response caching disabled (TTL = 0) or >5% failed LLM requests.".into(),
         },
     ]
 }

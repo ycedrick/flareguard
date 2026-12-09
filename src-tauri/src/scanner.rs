@@ -84,6 +84,7 @@ pub async fn run_full_scan(
     let mut all_forecasts: Vec<AccountCostForecast> = Vec::new();
     let mut all_audit_events: Vec<(String, String, AuditLogEntry)> = Vec::new();
     let mut all_endpoint_checks: Vec<EndpointCheckRecord> = Vec::new();
+    let mut all_ai_gateways: Vec<crate::cloudflare::types::AiGatewayInfo> = Vec::new();
 
     // Refresh linked local wrangler workspaces from disk so drift detection is always current
     let mut refreshed_workspaces = Vec::new();
@@ -140,6 +141,7 @@ pub async fn run_full_scan(
         }
 
         all_forecasts.push(forecast);
+        all_ai_gateways.extend(snap.ai_gateways.clone());
         all_apps.extend(apps);
         all_findings.extend(findings);
         all_findings.extend(drift_findings);
@@ -152,6 +154,7 @@ pub async fn run_full_scan(
     let _ = db.save_cost_forecasts(&all_forecasts);
     let _ = db.save_audit_events(&all_audit_events);
     let _ = db.save_endpoint_checks(&all_endpoint_checks);
+    let _ = db.save_ai_gateways(&all_ai_gateways);
 
     let newly_detected = db
         .save_scan_results(&all_accounts, &all_apps, &all_findings)

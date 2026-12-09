@@ -7,10 +7,11 @@ use thiserror::Error;
 use tracing::warn;
 
 use super::types::{
-    AccessAppInfo, AccountInfo, AccountPlanInfo, AccountSnapshot, AccountUsage24h, AuditLogEntry,
-    CronTriggerInfo, D1Info, D1Metrics, D1UsageDetail, DailyUsagePoint, DnsRecordInfo,
-    KvNamespaceInfo, PagesProjectInfo, QueueInfo, R2Info, R2UsageDetail, TokenVerification,
-    WorkerBinding, WorkerInfo, WorkerMetrics, WorkerUsageDetail, ZoneInfo, ZonePlanSummary,
+    AccessAppInfo, AccountInfo, AccountPlanInfo, AccountSnapshot, AccountUsage24h, AiGatewayInfo,
+    AiGatewayProviderStat, AuditLogEntry, CronTriggerInfo, D1Info, D1Metrics, D1UsageDetail,
+    DailyUsagePoint, DnsRecordInfo, KvNamespaceInfo, PagesProjectInfo, QueueInfo, R2Info,
+    R2UsageDetail, SslCertPackInfo, TokenVerification, WorkerBinding, WorkerInfo, WorkerMetrics,
+    WorkerUsageDetail, ZoneInfo, ZonePlanSummary,
 };
 
 const SAAS_TAKEOVER_SUFFIXES: [&str; 9] = [
@@ -150,6 +151,8 @@ impl CloudflareClient {
         let queues = self.fetch_queues(&account.id).await;
         let mut zones = self.fetch_zones(&account.id).await;
         self.probe_dangling_cnames(&mut zones, &workers).await;
+        let ai_gateways = self.fetch_ai_gateways(&account.id, &account.name).await;
+        let ssl_certs = self.fetch_ssl_certs(&zones).await;
         let plan = self.fetch_account_plan(&account.id, &zones).await;
         let audit_logs = self.fetch_audit_logs_7d(&account.id).await;
         let usage_24h = self
@@ -170,6 +173,8 @@ impl CloudflareClient {
             access_apps,
             queues,
             zones,
+            ai_gateways,
+            ssl_certs,
             audit_logs,
             usage_24h,
         }
@@ -1570,5 +1575,179 @@ impl CloudflareClient {
                 })
             })
             .collect()
+    }
+
+    async fn fetch_ai_gateways(&self, account_id: &str, account_name: &str) -> Vec<AiGatewayInfo> {
+        let Ok(raw) = self
+            .get_json::<Vec<Value>>(&format!("/accounts/{account_id}/ai-gateway/gateways?per_page=50"))
+            .await
+        else {
+            return vec![];
+        };
+
+        let mut gateways = Vec::new();
+        for g in raw {
+            let Some(id) = g.get("id").and_then(Value::as_str).map(ToString::to_string) else {
+                continue;
+            };
+            let name = g
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or(&id)
+                .to_string();
+            let authentication = g
+                .get("authentication")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let cache_invalidate_on_update = g
+                .get("cache_invalidate_on_update")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let cache_ttl = g.get("cache_ttl").and_then(Value::as_u64).unwrap_or(0);
+            let collect_logs = g
+                .get("collect_logs")
+                .and_then(Value::as_bool)
+                .unwrap_or(true);
+            let rate_limiting_interval = g.get("rate_limiting_interval").and_then(Value::as_u64);
+            let rate_limiting_limit = g.get("rate_limiting_limit").and_then(Value::as_u64);
+            let rate_limiting_technique = g
+                .get("rate_limiting_technique")
+                .and_then(Value::as_str)
+                .map(ToString::to_string);
+
+            // Summarize recent logs (up to 50) for per-gateway metrics
+            let mut requests_24h: u64 = 0;
+            let mut cached_requests_24h: u64 = 0;
+            let mut errors_24h: u64 = 0;
+            let mut tokens_24h: u64 = 0;
+            let mut estimated_cost_usd: f64 = 0.0;
+            let mut estimated_savings_usd: f64 = 0.0;
+            let mut latency_sum: u64 = 0;
+            let mut provider_map: HashMap<String, (u64, f64)> = HashMap::new();
+
+            if let Ok(logs) = self
+                .get_json::<Vec<Value>>(&format!(
+                    "/accounts/{account_id}/ai-gateway/gateways/{id}/logs?page=1&per_page=50&order_by=created_at&order_by_direction=desc"
+                ))
+                .await
+            {
+                for l in logs {
+                    requests_24h += 1;
+                    let cached = l.get("cached").and_then(Value::as_bool).unwrap_or(false);
+                    let status = l.get("status_code").and_then(Value::as_u64).unwrap_or(200);
+                    let duration = l.get("duration").and_then(Value::as_u64).unwrap_or(0);
+                    let tokens_in = l.get("tokens_in").and_then(Value::as_u64).unwrap_or(0);
+                    let tokens_out = l.get("tokens_out").and_then(Value::as_u64).unwrap_or(0);
+                    let cost = l.get("cost").and_then(Value::as_f64).unwrap_or(0.0);
+                    let provider = l
+                        .get("provider")
+                        .and_then(Value::as_str)
+                        .unwrap_or("unknown")
+                        .to_string();
+
+                    if cached {
+                        cached_requests_24h += 1;
+                        estimated_savings_usd += cost;
+                    } else {
+                        estimated_cost_usd += cost;
+                    }
+                    if status >= 400 {
+                        errors_24h += 1;
+                    }
+                    tokens_24h += tokens_in + tokens_out;
+                    latency_sum += duration;
+                    let entry = provider_map.entry(provider).or_insert((0, 0.0));
+                    entry.0 += 1;
+                    entry.1 += cost;
+                }
+            }
+
+            let avg_latency_ms = if requests_24h > 0 {
+                (latency_sum as f64) / (requests_24h as f64)
+            } else {
+                0.0
+            };
+
+            let mut top_providers: Vec<AiGatewayProviderStat> = provider_map
+                .into_iter()
+                .map(|(provider, (requests, cost_usd))| AiGatewayProviderStat {
+                    provider,
+                    requests,
+                    cost_usd: (cost_usd * 10000.0).round() / 10000.0,
+                })
+                .collect();
+            top_providers.sort_by(|a, b| b.requests.cmp(&a.requests));
+
+            gateways.push(AiGatewayInfo {
+                id,
+                account_id: account_id.to_string(),
+                account_name: account_name.to_string(),
+                name,
+                authentication,
+                cache_invalidate_on_update,
+                cache_ttl,
+                collect_logs,
+                rate_limiting_interval,
+                rate_limiting_limit,
+                rate_limiting_technique,
+                requests_24h,
+                cached_requests_24h,
+                errors_24h,
+                tokens_24h,
+                estimated_cost_usd: (estimated_cost_usd * 10000.0).round() / 10000.0,
+                estimated_savings_usd: (estimated_savings_usd * 10000.0).round() / 10000.0,
+                avg_latency_ms: (avg_latency_ms * 10.0).round() / 10.0,
+                top_providers,
+            });
+        }
+
+        gateways
+    }
+
+    async fn fetch_ssl_certs(&self, zones: &[ZoneInfo]) -> Vec<SslCertPackInfo> {
+        let mut out = Vec::new();
+        for z in zones {
+            let Ok(packs) = self
+                .get_json::<Vec<Value>>(&format!(
+                    "/zones/{}/ssl/certificate_packs?status=all&per_page=20",
+                    z.id
+                ))
+                .await
+            else {
+                continue;
+            };
+            for p in packs {
+                let Some(id) = p.get("id").and_then(Value::as_str).map(ToString::to_string) else {
+                    continue;
+                };
+                let status = p
+                    .get("status")
+                    .and_then(Value::as_str)
+                    .unwrap_or("active")
+                    .to_string();
+                let hosts = p
+                    .get("hosts")
+                    .and_then(Value::as_array)
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|v| v.as_str().map(ToString::to_string))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let expires_on = p
+                    .pointer("/certificates/0/expires_on")
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string);
+                out.push(SslCertPackInfo {
+                    id,
+                    zone_id: z.id.clone(),
+                    zone_name: z.name.clone(),
+                    status,
+                    hosts,
+                    expires_on,
+                });
+            }
+        }
+        out
     }
 }

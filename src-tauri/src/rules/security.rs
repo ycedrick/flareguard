@@ -431,6 +431,63 @@ pub fn evaluate_security_rules(
         }
     }
 
+    // CF-SEC-015: SSL/TLS certificate expired, failed, or expiring within 14 days
+    for cert in &snapshot.ssl_certs {
+        let unhealthy_status = matches!(
+            cert.status.as_str(),
+            "pending_validation" | "validation_timed_out" | "expired" | "deletion_timed_out"
+        );
+        let mut expiring_days: Option<i64> = None;
+        if let Some(exp_str) = &cert.expires_on {
+            if let Ok(exp_dt) = DateTime::parse_from_rfc3339(exp_str) {
+                let days = (exp_dt.with_timezone(&Utc) - Utc::now()).num_days();
+                if days <= 14 {
+                    expiring_days = Some(days);
+                }
+            }
+        }
+
+        if unhealthy_status || expiring_days.is_some() {
+            let is_critical = unhealthy_status || expiring_days.unwrap_or(14) <= 3;
+            let title = if unhealthy_status {
+                format!(
+                    "SSL certificate on '{}' is in '{}' state",
+                    cert.zone_name, cert.status
+                )
+            } else {
+                let d = expiring_days.unwrap_or(0).max(0);
+                format!(
+                    "SSL certificate on '{}' expires in {} day(s)",
+                    cert.zone_name, d
+                )
+            };
+            findings.push(EvaluatedFinding {
+                fingerprint: make_fingerprint("CF-SEC-015", acc_id, "ssl_cert", &cert.id),
+                rule_id: "CF-SEC-015".into(),
+                severity: if is_critical { Severity::Critical } else { Severity::High },
+                category: "security".into(),
+                account_id: acc_id.clone(),
+                account_name: acc_name.clone(),
+                app_id: None,
+                app_name: None,
+                resource_type: "zone".into(),
+                resource_id: cert.zone_id.clone(),
+                resource_name: cert.zone_name.clone(),
+                title,
+                description: format!(
+                    "Certificate pack '{}' covering [{}] has status '{}' and expires on {}.",
+                    cert.id,
+                    cert.hosts.join(", "),
+                    cert.status,
+                    cert.expires_on.as_deref().unwrap_or("unknown")
+                ),
+                why_it_matters: "An expired or failed edge certificate causes browsers and API clients to reject HTTPS connections to your domain.".into(),
+                remediation: "Inspect Edge Certificates in Cloudflare Dashboard → SSL/TLS → Edge Certificates and verify domain validation TXT/CNAME records.".into(),
+                dashboard_url: format!("https://dash.cloudflare.com/{acc_id}/{}/ssl-tls/edge-certificates", cert.zone_name),
+            });
+        }
+    }
+
     // CF-SEC-010: API Token expiring within policy threshold
     if let Some(expires_str) = &snapshot.token_expires_at {
         if let Ok(expires_at) = DateTime::parse_from_rfc3339(expires_str) {

@@ -802,6 +802,463 @@ pub async fn download_r2_object(
     Ok(destination_path.to_string())
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KvKeyEntry {
+    pub name: String,
+    pub expiration: Option<i64>,
+    pub metadata: Option<Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct KvValueResult {
+    pub key: String,
+    pub value: String,
+    pub is_json: bool,
+    pub size_bytes: usize,
+}
+
+async fn resolve_kv_namespace_id(
+    http: &Client,
+    secret: &str,
+    account_id: &str,
+    namespace_name: &str,
+) -> Result<String, String> {
+    let url = format!("{CF_API_BASE}/accounts/{account_id}/storage/kv/namespaces?per_page=100");
+    let body: Value = http
+        .get(&url)
+        .bearer_auth(secret)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    body.get("result")
+        .and_then(Value::as_array)
+        .and_then(|arr| {
+            arr.iter().find_map(|ns| {
+                let id = ns.get("id")?.as_str()?;
+                let title = ns.get("title")?.as_str()?;
+                if title == namespace_name || id == namespace_name {
+                    Some(id.to_string())
+                } else {
+                    None
+                }
+            })
+        })
+        .ok_or_else(|| format!("KV namespace '{namespace_name}' not found in account."))
+}
+
+pub async fn list_kv_keys(
+    db: &Database,
+    account_id: &str,
+    namespace_name: &str,
+    prefix: Option<&str>,
+) -> Result<Vec<KvKeyEntry>, String> {
+    let settings = db.get_settings().map_err(|e| e.to_string())?;
+    if settings.demo_mode {
+        let now = chrono::Utc::now().timestamp();
+        let all = vec![
+            KvKeyEntry {
+                name: "rate:ip:203.0.113.42".into(),
+                expiration: Some(now + 420),
+                metadata: Some(json!({ "tier": "anonymous", "hits": 87 })),
+            },
+            KvKeyEntry {
+                name: "rate:user:usr_01".into(),
+                expiration: Some(now + 1850),
+                metadata: Some(json!({ "tier": "pro", "hits": 14 })),
+            },
+            KvKeyEntry {
+                name: "session:tok_91f8a2".into(),
+                expiration: Some(now + 86400),
+                metadata: Some(json!({ "user_id": "usr_01", "device": "iOS 19" })),
+            },
+            KvKeyEntry {
+                name: "feature_flags:global".into(),
+                expiration: None,
+                metadata: Some(json!({ "updated_by": "ci-bot" })),
+            },
+            KvKeyEntry {
+                name: "cache:leaderboard:weekly".into(),
+                expiration: Some(now + 3600),
+                metadata: Some(json!({ "region": "global" })),
+            },
+        ];
+        let p = prefix.unwrap_or("").trim().to_lowercase();
+        return Ok(all
+            .into_iter()
+            .filter(|k| p.is_empty() || k.name.to_lowercase().contains(&p))
+            .collect());
+    }
+
+    let token_id = db
+        .find_token_id_for_account(account_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "No API token found for this account.".to_string())?;
+    let secret = keychain::get_token(&token_id)
+        .map_err(|e| format!("Failed to read token from Keychain: {e}"))?;
+
+    let http = Client::builder()
+        .user_agent("FlareGuard/4.0")
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let ns_id = resolve_kv_namespace_id(&http, &secret, account_id, namespace_name).await?;
+    let mut url = format!(
+        "{CF_API_BASE}/accounts/{account_id}/storage/kv/namespaces/{ns_id}/keys?limit=100"
+    );
+    if let Some(p) = prefix.map(str::trim).filter(|s| !s.is_empty()) {
+        url.push_str(&format!("&prefix={}", encode_r2_key_path(p)));
+    }
+
+    let resp = http
+        .get(&url)
+        .bearer_auth(&secret)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        return Err(format!(
+            "Cloudflare KV API returned HTTP {}. Ensure your token includes 'Workers KV Storage: Read'.",
+            resp.status()
+        ));
+    }
+
+    let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let arr = body
+        .get("result")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    Ok(arr
+        .into_iter()
+        .filter_map(|item| {
+            Some(KvKeyEntry {
+                name: item.get("name")?.as_str()?.to_string(),
+                expiration: item.get("expiration").and_then(Value::as_i64),
+                metadata: item.get("metadata").cloned(),
+            })
+        })
+        .collect())
+}
+
+pub async fn get_kv_value(
+    db: &Database,
+    account_id: &str,
+    namespace_name: &str,
+    key: &str,
+) -> Result<KvValueResult, String> {
+    let settings = db.get_settings().map_err(|e| e.to_string())?;
+    if settings.demo_mode {
+        let sample = if key.starts_with("feature_flags") {
+            json!({
+                "ai_coach_enabled": true,
+                "new_pr_calculator": true,
+                "maintenance_mode": false,
+                "max_free_uploads_mb": 25
+            })
+            .to_string()
+        } else if key.starts_with("session:") {
+            json!({
+                "user_id": "usr_01",
+                "email": "alex@workouttracker.dev",
+                "role": "member",
+                "issued_at": "2026-12-09T04:10:00Z"
+            })
+            .to_string()
+        } else if key.starts_with("rate:") {
+            json!({
+                "window_start": "2026-12-09T05:00:00Z",
+                "count": 87,
+                "limit": 100
+            })
+            .to_string()
+        } else {
+            json!({
+                "top_users": [
+                    { "user_id": "usr_01", "volume_kg": 42150 },
+                    { "user_id": "usr_02", "volume_kg": 38900 }
+                ],
+                "cached_at": "2026-12-09T05:00:00Z"
+            })
+            .to_string()
+        };
+        let pretty = serde_json::from_str::<Value>(&sample)
+            .ok()
+            .and_then(|v| serde_json::to_string_pretty(&v).ok())
+            .unwrap_or(sample);
+        return Ok(KvValueResult {
+            key: key.to_string(),
+            size_bytes: pretty.len(),
+            value: pretty,
+            is_json: true,
+        });
+    }
+
+    let token_id = db
+        .find_token_id_for_account(account_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "No API token found for this account.".to_string())?;
+    let secret = keychain::get_token(&token_id)
+        .map_err(|e| format!("Failed to read token from Keychain: {e}"))?;
+
+    let http = Client::builder()
+        .user_agent("FlareGuard/4.0")
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let ns_id = resolve_kv_namespace_id(&http, &secret, account_id, namespace_name).await?;
+    let encoded_key = encode_r2_key_path(key);
+    let url = format!(
+        "{CF_API_BASE}/accounts/{account_id}/storage/kv/namespaces/{ns_id}/values/{encoded_key}"
+    );
+
+    let resp = http
+        .get(&url)
+        .bearer_auth(&secret)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        return Err(format!("Cloudflare KV Value API returned HTTP {}.", resp.status()));
+    }
+
+    let bytes = resp.bytes().await.map_err(|e| e.to_string())?;
+    let size_bytes = bytes.len();
+    let max_bytes = 256 * 1024;
+    let slice = if size_bytes > max_bytes {
+        &bytes[..max_bytes]
+    } else {
+        &bytes[..]
+    };
+    let raw_text = String::from_utf8_lossy(slice).to_string();
+    if let Ok(parsed) = serde_json::from_str::<Value>(&raw_text) {
+        if let Ok(pretty) = serde_json::to_string_pretty(&parsed) {
+            return Ok(KvValueResult {
+                key: key.to_string(),
+                value: pretty,
+                is_json: true,
+                size_bytes,
+            });
+        }
+    }
+
+    Ok(KvValueResult {
+        key: key.to_string(),
+        value: raw_text,
+        is_json: false,
+        size_bytes,
+    })
+}
+
+pub async fn list_ai_gateway_logs(
+    db: &Database,
+    account_id: &str,
+    gateway_id: &str,
+) -> Result<Vec<crate::cloudflare::types::AiGatewayLogEntry>, String> {
+    use crate::cloudflare::types::AiGatewayLogEntry;
+
+    let settings = db.get_settings().map_err(|e| e.to_string())?;
+    if settings.demo_mode {
+        let now = chrono::Utc::now();
+        if gateway_id == "acme-support-gw" {
+            return Ok(vec![
+                AiGatewayLogEntry {
+                    id: "log_acme_01".into(),
+                    created_at: (now - chrono::Duration::minutes(2)).to_rfc3339(),
+                    provider: "anthropic".into(),
+                    model: "claude-3-7-sonnet".into(),
+                    cached: true,
+                    status_code: 200,
+                    duration_ms: 42,
+                    tokens_in: 1240,
+                    tokens_out: 410,
+                    cost_usd: 0.0098,
+                    path: "/v1/messages".into(),
+                },
+                AiGatewayLogEntry {
+                    id: "log_acme_02".into(),
+                    created_at: (now - chrono::Duration::minutes(6)).to_rfc3339(),
+                    provider: "openai".into(),
+                    model: "gpt-4o-mini".into(),
+                    cached: false,
+                    status_code: 200,
+                    duration_ms: 615,
+                    tokens_in: 890,
+                    tokens_out: 312,
+                    cost_usd: 0.0004,
+                    path: "/v1/chat/completions".into(),
+                },
+                AiGatewayLogEntry {
+                    id: "log_acme_03".into(),
+                    created_at: (now - chrono::Duration::minutes(11)).to_rfc3339(),
+                    provider: "workers-ai".into(),
+                    model: "@cf/meta/llama-3.3-70b-instruct-fp8-fast".into(),
+                    cached: true,
+                    status_code: 200,
+                    duration_ms: 28,
+                    tokens_in: 540,
+                    tokens_out: 180,
+                    cost_usd: 0.0002,
+                    path: "/run".into(),
+                },
+            ]);
+        }
+
+        return Ok(vec![
+            AiGatewayLogEntry {
+                id: "log_wt_01".into(),
+                created_at: (now - chrono::Duration::minutes(1)).to_rfc3339(),
+                provider: "openai".into(),
+                model: "gpt-4o".into(),
+                cached: false,
+                status_code: 429,
+                duration_ms: 310,
+                tokens_in: 1850,
+                tokens_out: 0,
+                cost_usd: 0.0,
+                path: "/v1/chat/completions".into(),
+            },
+            AiGatewayLogEntry {
+                id: "log_wt_02".into(),
+                created_at: (now - chrono::Duration::minutes(4)).to_rfc3339(),
+                provider: "google-ai-studio".into(),
+                model: "gemini-2.5-flash".into(),
+                cached: false,
+                status_code: 200,
+                duration_ms: 740,
+                tokens_in: 2140,
+                tokens_out: 680,
+                cost_usd: 0.0014,
+                path: "/v1beta/models/gemini-2.5-flash:generateContent".into(),
+            },
+            AiGatewayLogEntry {
+                id: "log_wt_03".into(),
+                created_at: (now - chrono::Duration::minutes(9)).to_rfc3339(),
+                provider: "openai".into(),
+                model: "gpt-4o".into(),
+                cached: false,
+                status_code: 200,
+                duration_ms: 1120,
+                tokens_in: 1920,
+                tokens_out: 540,
+                cost_usd: 0.0112,
+                path: "/v1/chat/completions".into(),
+            },
+            AiGatewayLogEntry {
+                id: "log_wt_04".into(),
+                created_at: (now - chrono::Duration::minutes(15)).to_rfc3339(),
+                provider: "workers-ai".into(),
+                model: "@cf/baai/bge-base-en-v1.5".into(),
+                cached: false,
+                status_code: 200,
+                duration_ms: 95,
+                tokens_in: 320,
+                tokens_out: 0,
+                cost_usd: 0.0001,
+                path: "/run".into(),
+            },
+        ]);
+    }
+
+    let token_id = db
+        .find_token_id_for_account(account_id)
+        .map_err(|e| e.to_string())?
+        .ok_or_else(|| "No API token found for this account.".to_string())?;
+    let secret = keychain::get_token(&token_id)
+        .map_err(|e| format!("Failed to read token from Keychain: {e}"))?;
+
+    let http = Client::builder()
+        .user_agent("FlareGuard/4.0")
+        .timeout(std::time::Duration::from_secs(20))
+        .build()
+        .map_err(|e| e.to_string())?;
+
+    let url = format!(
+        "{CF_API_BASE}/accounts/{account_id}/ai-gateway/gateways/{gateway_id}/logs?page=1&per_page=50&order_by=created_at&order_by_direction=desc"
+    );
+    let resp = http
+        .get(&url)
+        .bearer_auth(&secret)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let detail = resp
+            .json::<Value>()
+            .await
+            .ok()
+            .and_then(|v| {
+                v.pointer("/errors/0/message")
+                    .and_then(Value::as_str)
+                    .map(ToString::to_string)
+            })
+            .unwrap_or_else(|| "Ensure your token includes 'AI Gateway: Read'.".to_string());
+        return Err(format!(
+            "Cloudflare AI Gateway Logs API returned HTTP {status}: {detail}"
+        ));
+    }
+
+    let body: Value = resp.json().await.map_err(|e| e.to_string())?;
+    let arr = body
+        .get("result")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default();
+
+    Ok(arr
+        .into_iter()
+        .filter_map(|l| {
+            let id = l
+                .get("id")
+                .and_then(Value::as_str)
+                .map(ToString::to_string)
+                .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+            Some(AiGatewayLogEntry {
+                id,
+                created_at: l
+                    .get("created_at")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                provider: l
+                    .get("provider")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown")
+                    .to_string(),
+                model: l
+                    .get("model")
+                    .and_then(Value::as_str)
+                    .unwrap_or("unknown")
+                    .to_string(),
+                cached: l.get("cached").and_then(Value::as_bool).unwrap_or(false),
+                status_code: l
+                    .get("status_code")
+                    .and_then(Value::as_u64)
+                    .unwrap_or(200) as u16,
+                duration_ms: l.get("duration").and_then(Value::as_u64).unwrap_or(0),
+                tokens_in: l.get("tokens_in").and_then(Value::as_u64).unwrap_or(0),
+                tokens_out: l.get("tokens_out").and_then(Value::as_u64).unwrap_or(0),
+                cost_usd: l.get("cost").and_then(Value::as_f64).unwrap_or(0.0),
+                path: l
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+            })
+        })
+        .collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

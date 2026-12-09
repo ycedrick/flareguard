@@ -10,6 +10,8 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type {
   AccountCostForecast,
   AccountRecord,
+  AiGatewayInfo,
+  AiGatewayLogEntry,
   AppRecord,
   AppSettings,
   AuditEventRecord,
@@ -18,6 +20,8 @@ import type {
   DnsSnapshotSummary,
   EndpointCheckRecord,
   FindingRecord,
+  KvKeyEntry,
+  KvValueResult,
   LocalWorkspaceRecord,
   PolicyConfig,
   PostureSnapshot,
@@ -31,6 +35,7 @@ import type {
   TailLogEvent,
   TailStatusPayload,
   TokenProfile,
+  UpdateCheckResult,
   WebhookKind,
   WebhookProfile,
   WorkerDeploymentRecord,
@@ -266,6 +271,31 @@ export const api = {
       zoneId,
       destinationPath: destinationPath ?? null,
     }),
+
+  listAiGateways: (accountId: string | null) =>
+    invoke<AiGatewayInfo[]>("list_ai_gateways", { accountId }),
+
+  listAiGatewayLogs: (accountId: string, gatewayId: string) =>
+    invoke<AiGatewayLogEntry[]>("list_ai_gateway_logs", {
+      accountId,
+      gatewayId,
+    }),
+
+  listKvKeys: (
+    accountId: string,
+    namespaceName: string,
+    prefix?: string | null
+  ) =>
+    invoke<KvKeyEntry[]>("list_kv_keys", {
+      accountId,
+      namespaceName,
+      prefix: prefix ?? null,
+    }),
+
+  getKvValue: (accountId: string, namespaceName: string, key: string) =>
+    invoke<KvValueResult>("get_kv_value", { accountId, namespaceName, key }),
+
+  checkForUpdate: () => invoke<UpdateCheckResult>("check_for_update"),
 
   pickSaveBindPath: async (zoneName: string): Promise<string | null> => {
     const date = new Date().toISOString().slice(0, 10);

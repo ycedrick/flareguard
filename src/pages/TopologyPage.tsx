@@ -9,11 +9,17 @@ import {
   Radio,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
-import type { AppRecord, FindingRecord } from "../types/flareguard";
+import type {
+  AiGatewayInfo,
+  AppRecord,
+  FindingRecord,
+} from "../types/flareguard";
 
 interface TopologyPageProps {
   apps: AppRecord[];
+  aiGateways: AiGatewayInfo[];
   findings: FindingRecord[];
   onStartTail: (accountId: string, scriptName: string) => void;
   onOpenFinding: (finding: FindingRecord) => void;
@@ -21,10 +27,10 @@ interface TopologyPageProps {
 
 interface TopoNode {
   id: string;
-  lane: 0 | 1 | 2 | 3; // 0: Edge, 1: Domains/Zones, 2: Compute (Workers/Pages), 3: Data (D1/R2/KV)
+  lane: 0 | 1 | 2 | 3; // 0: Edge, 1: Domains/Zones, 2: Compute (Workers/Pages), 3: Data & AI (D1/R2/KV/AI)
   label: string;
   sublabel: string;
-  kind: "edge" | "zone" | "worker" | "pages" | "d1" | "r2" | "kv";
+  kind: "edge" | "zone" | "worker" | "pages" | "d1" | "r2" | "kv" | "ai";
   accountId: string;
   status: "healthy" | "warning" | "critical";
   relatedFindings: FindingRecord[];
@@ -40,6 +46,7 @@ interface TopoEdge {
 
 export function TopologyPage({
   apps,
+  aiGateways,
   findings,
   onStartTail,
   onOpenFinding,
@@ -213,6 +220,30 @@ export function TopologyPage({
       }
     }
 
+    // AI Gateways (Lane 3) connected from the primary worker of the same account
+    for (const gw of aiGateways) {
+      const aid = `ai:${gw.account_id}:${gw.id}`;
+      const af = activeFindings.filter(
+        (f) => f.account_id === gw.account_id && f.resource_type === "ai_gateway" && f.resource_name === gw.name
+      );
+      nodeMap.set(aid, {
+        id: aid,
+        lane: 3,
+        label: gw.name,
+        sublabel: gw.authentication ? "AI Gateway (Auth ON)" : "AI Gateway (Unauth!)",
+        kind: "ai",
+        accountId: gw.account_id,
+        status: statusFor(af),
+        relatedFindings: af,
+      });
+      const workerInAccount = Array.from(nodeMap.values()).find(
+        (n) => n.kind === "worker" && n.accountId === gw.account_id
+      );
+      if (workerInAccount) {
+        edgeList.push({ from: workerInAccount.id, to: aid });
+      }
+    }
+
     // Layout nodes vertically per lane with dedicated top header space
     const byLane: [
       Omit<TopoNode, "x" | "y">[],
@@ -249,7 +280,7 @@ export function TopologyPage({
     });
 
     return { nodes: positioned, edges: edgeList, svgHeight: height, laneX };
-  }, [apps, findings]);
+  }, [apps, aiGateways, findings]);
 
   const nodeById = useMemo(
     () => new Map(nodes.map((n) => [n.id, n])),
@@ -276,6 +307,8 @@ export function TopologyPage({
         return Database;
       case "r2":
         return HardDrive;
+      case "ai":
+        return Sparkles;
       default:
         return Globe;
     }
@@ -346,7 +379,7 @@ export function TopologyPage({
               className="w-full h-auto block"
             >
               {/* Lane Headers aligned directly over each column */}
-              {["EDGE", "ZONES / DOMAINS", "WORKERS & PAGES", "D1 / R2 / KV"].map(
+              {["EDGE", "ZONES / DOMAINS", "WORKERS & PAGES", "D1 / R2 / KV / AI"].map(
                 (title, idx) => (
                   <text
                     key={title}

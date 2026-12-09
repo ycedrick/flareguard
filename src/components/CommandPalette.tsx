@@ -92,6 +92,13 @@ export function CommandPalette({
         action: () => onNavigate("apps"),
       },
       {
+        id: "nav-ai",
+        group: "Navigate",
+        label: "AI Gateway & LLM Logs",
+        icon: Activity,
+        action: () => onNavigate("ai"),
+      },
+      {
         id: "nav-topology",
         group: "Navigate",
         label: "Interactive Topology Map",

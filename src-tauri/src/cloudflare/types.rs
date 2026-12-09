@@ -224,6 +224,61 @@ pub struct KvNamespaceInfo {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiGatewayProviderStat {
+    pub provider: String,
+    pub requests: u64,
+    pub cost_usd: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiGatewayInfo {
+    pub id: String,
+    pub account_id: String,
+    pub account_name: String,
+    pub name: String,
+    pub authentication: bool,
+    pub cache_invalidate_on_update: bool,
+    pub cache_ttl: u64,
+    pub collect_logs: bool,
+    pub rate_limiting_interval: Option<u64>,
+    pub rate_limiting_limit: Option<u64>,
+    pub rate_limiting_technique: Option<String>,
+    pub requests_24h: u64,
+    pub cached_requests_24h: u64,
+    pub errors_24h: u64,
+    pub tokens_24h: u64,
+    pub estimated_cost_usd: f64,
+    pub estimated_savings_usd: f64,
+    pub avg_latency_ms: f64,
+    pub top_providers: Vec<AiGatewayProviderStat>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AiGatewayLogEntry {
+    pub id: String,
+    pub created_at: String,
+    pub provider: String,
+    pub model: String,
+    pub cached: bool,
+    pub status_code: u16,
+    pub duration_ms: u64,
+    pub tokens_in: u64,
+    pub tokens_out: u64,
+    pub cost_usd: f64,
+    pub path: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SslCertPackInfo {
+    pub id: String,
+    pub zone_id: String,
+    pub zone_name: String,
+    pub status: String,
+    pub hosts: Vec<String>,
+    pub expires_on: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AccountSnapshot {
     pub token_id: String,
     pub token_label: String,
@@ -238,6 +293,8 @@ pub struct AccountSnapshot {
     pub access_apps: Vec<AccessAppInfo>,
     pub queues: Vec<QueueInfo>,
     pub zones: Vec<ZoneInfo>,
+    pub ai_gateways: Vec<AiGatewayInfo>,
+    pub ssl_certs: Vec<SslCertPackInfo>,
     pub audit_logs: Vec<AuditLogEntry>,
     pub usage_24h: AccountUsage24h,
 }

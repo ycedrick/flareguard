@@ -15,6 +15,7 @@ import {
   hydrateInitialAppearance,
 } from "./lib/theme";
 import { AccountsPage } from "./pages/AccountsPage";
+import { AiGatewayPage } from "./pages/AiGatewayPage";
 import { AppsPage } from "./pages/AppsPage";
 import { InboxPage } from "./pages/InboxPage";
 import { RulesPage } from "./pages/RulesPage";
@@ -24,6 +25,7 @@ import { UsagePage } from "./pages/UsagePage";
 import type {
   AccountCostForecast,
   AccountRecord,
+  AiGatewayInfo,
   AppRecord,
   AppSettings,
   AuditEventRecord,
@@ -39,6 +41,7 @@ import type {
   RuleDefinition,
   ThemeMode,
   TokenProfile,
+  UpdateCheckResult,
   WebhookProfile,
 } from "./types/flareguard";
 
@@ -98,6 +101,8 @@ export function App() {
     []
   );
   const [dnsSnapshots, setDnsSnapshots] = useState<DnsSnapshotSummary[]>([]);
+  const [aiGateways, setAiGateways] = useState<AiGatewayInfo[]>([]);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
 
   const [settings, setSettings] = useState<AppSettings>(() => ({
     poll_interval_minutes: 15,
@@ -149,6 +154,7 @@ export function App() {
         hookList,
         epChecks,
         dnsSnaps,
+        gwList,
       ] = await Promise.all([
         api.getDashboardSummary(selectedAccountId),
         api.listAccounts(),
@@ -166,6 +172,7 @@ export function App() {
         api.listWebhooks(),
         api.listEndpointChecks(selectedAccountId),
         api.listDnsSnapshots(selectedAccountId),
+        api.listAiGateways(selectedAccountId),
       ]);
       setSummary(sum);
       setAccounts(accs);
@@ -183,6 +190,7 @@ export function App() {
       setWebhooks(hookList);
       setEndpointChecks(epChecks);
       setDnsSnapshots(dnsSnaps);
+      setAiGateways(gwList);
     } catch (e) {
       setErrorBanner(String(e));
     }
@@ -191,6 +199,14 @@ export function App() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  // Passive check for newer GitHub Release once on startup
+  useEffect(() => {
+    void api
+      .checkForUpdate()
+      .then(setUpdateInfo)
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let unlistenStart: (() => void) | undefined;
@@ -295,6 +311,8 @@ export function App() {
         theme={settings.theme}
         onCycleTheme={handleCycleTheme}
         onOpenCommandPalette={() => setCmdOpen(true)}
+        aiGatewayCount={aiGateways.length}
+        updateInfo={updateInfo}
       />
 
       <main className="flex-1 overflow-y-auto pr-1">
@@ -347,11 +365,14 @@ export function App() {
         {activeTab === "topology" && (
           <TopologyPage
             apps={apps}
+            aiGateways={aiGateways}
             findings={findings}
             onStartTail={handleStartTail}
             onOpenFinding={setQuickFinding}
           />
         )}
+
+        {activeTab === "ai" && <AiGatewayPage gateways={aiGateways} />}
 
         {activeTab === "usage" && (
           <UsagePage
@@ -388,6 +409,8 @@ export function App() {
           <SettingsPage
             settings={settings}
             webhooks={webhooks}
+            updateInfo={updateInfo}
+            onUpdateInfo={setUpdateInfo}
             onChangeSettings={handleUpdateSettings}
             onClearCache={handleClearCache}
             onRefresh={loadAll}

@@ -14,7 +14,7 @@
 
 ## Overview
 
-FlareGuard connects directly to the Cloudflare API from your machine, groups Workers, Pages, D1 databases, R2 buckets, KV namespaces, and Zones into logical apps, and runs 23 built-in security, runtime, cost, and config-drift checks.
+FlareGuard connects directly to the Cloudflare API from your machine, groups Workers, Pages, D1 databases, R2 buckets, KV namespaces, AI Gateways, and Zones into logical apps, and runs 27 built-in security, runtime, AI gateway, cost, and config-drift checks.
 
 Everything runs locally. API tokens are stored in your OS Keychain and never leave your machine.
 
@@ -35,10 +35,10 @@ Everything runs locally. API tokens are stored in your OS Keychain and never lea
 ## Features
 
 - **Multi-Account Auditing:** Connect multiple Cloudflare API tokens and inspect all accessible accounts in one view.
-- **23 Built-In Rules:** Checks for exposed `*.workers.dev` routes, weak SSL/TLS modes, disabled HSTS/DNSSEC, public R2 buckets, plaintext secret variables, unproxied IPs, expiring tokens, WAF/rate-limit gaps, dangling CNAMEs, Pages/Access hygiene, Worker 5xx spikes, D1 read spikes, failing Cron triggers, Queue backlogs, KV errors, endpoint uptime, 24h audit log anomalies, 30-day cost forecasts, and local `wrangler.toml`/`wrangler.jsonc` drift.
+- **27 Built-In Rules:** Checks for exposed `*.workers.dev` routes, weak SSL/TLS modes, disabled HSTS/DNSSEC, expiring SSL certificates, public R2 buckets, plaintext secret variables, unproxied IPs, expiring tokens, WAF/rate-limit gaps, dangling CNAMEs, Pages/Access hygiene, AI Gateway auth/rate-limit/caching guardrails, Worker 5xx spikes, D1 read spikes, failing Cron triggers, Queue backlogs, KV errors, endpoint uptime, 24h audit log anomalies, 30-day cost forecasts, and local `wrangler.toml`/`wrangler.jsonc` drift.
 - **Triage & Remediation:** Snooze or ignore findings with a reason, export Markdown/JSON reports, customize rule thresholds/severities via JSON Policy Packs, and optionally apply 1-click dry-run fixes for 7 security rules.
-- **Read-Only D1 Studio:** Browse tables and schemas (`sqlite_master`, `PRAGMA table_info`), paginate and search rows, inspect JSON row details, copy CSV/JSON, and run read-only `SELECT` / `EXPLAIN` / `PRAGMA` / `WITH` queries.
-- **Read-Only R2 Media Studio:** Browse buckets by folder prefix, view storage breakdown by file type, switch between gallery and list views, preview images and text/JSON/CSV files inline, and download objects locally.
+- **AI Gateway Observability:** View AI Gateways across accounts, guardrail status (auth, rate limiting, cache TTL), provider spend and cache savings breakdown, and a filterable LLM request log inspector.
+- **Read-Only D1, R2 & KV Studios:** Browse D1 tables/schemas and run guarded read-only SQL; browse R2 buckets by folder with storage breakdown, inline image/JSON/CSV previews, and local download; browse KV namespaces by prefix with TTL countdowns and pretty-printed JSON values.
 - **Live Operations:** Stream real-time Worker `trace-v1` WebSocket logs, inspect deployment history with rollback, view a 4-lane resource topology graph, snapshot DNS records with BIND export, and monitor custom domain uptime locally.
 - **Cost & Activity:** Detects Workers Free vs. Paid plans, projects monthly usage/overages, and displays 7-day Cloudflare Audit Log diffs.
 - **Desktop Integration:** `⌘K` quick command palette, menu bar tray, OS notifications, launch at login, and optional alert webhooks (Discord, Slack, Telegram, MS Teams, ntfy, Generic JSON).

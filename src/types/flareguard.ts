@@ -4,6 +4,7 @@ export type NavTab =
   | "inbox"
   | "apps"
   | "topology"
+  | "ai"
   | "usage"
   | "accounts"
   | "rules"
@@ -392,4 +393,67 @@ export interface DnsSnapshotSummary {
   snapshot_count: number;
   last_changed_at: string;
   recent_diff: DnsDiffLine[];
+}
+
+export interface AiGatewayProviderStat {
+  provider: string;
+  requests: number;
+  cost_usd: number;
+}
+
+export interface AiGatewayInfo {
+  id: string;
+  account_id: string;
+  account_name: string;
+  name: string;
+  authentication: boolean;
+  cache_invalidate_on_update: boolean;
+  cache_ttl: number;
+  collect_logs: boolean;
+  rate_limiting_interval: number | null;
+  rate_limiting_limit: number | null;
+  rate_limiting_technique: string | null;
+  requests_24h: number;
+  cached_requests_24h: number;
+  errors_24h: number;
+  tokens_24h: number;
+  estimated_cost_usd: number;
+  estimated_savings_usd: number;
+  avg_latency_ms: number;
+  top_providers: AiGatewayProviderStat[];
+}
+
+export interface AiGatewayLogEntry {
+  id: string;
+  created_at: string;
+  provider: string;
+  model: string;
+  cached: boolean;
+  status_code: number;
+  duration_ms: number;
+  tokens_in: number;
+  tokens_out: number;
+  cost_usd: number;
+  path: string;
+}
+
+export interface KvKeyEntry {
+  name: string;
+  expiration: number | null;
+  metadata: unknown | null;
+}
+
+export interface KvValueResult {
+  key: string;
+  value: string;
+  is_json: boolean;
+  size_bytes: number;
+}
+
+export interface UpdateCheckResult {
+  current_version: string;
+  latest_version: string;
+  update_available: boolean;
+  release_url: string;
+  notes: string;
 }
